@@ -7,17 +7,42 @@ workflows:
     environment:
       xcode: latest
       vars:
-        XCODE_PROJECT: THE_MAPPS.xcodeproj
+        ARCHIVE_NAME: THE_MAPPS_Xcode.zip
         XCODE_SCHEME: THE_MAPPS
         APP_NAME: THE_MAPPS
 
     scripts:
-      - name: Build unsigned iOS app
+      - name: Extract project and build unsigned iOS app
         script: |
           set -euo pipefail
 
+          echo "Repository files:"
+          ls -la
+
+          ARCHIVE_PATH="./$ARCHIVE_NAME"
+          if [ ! -f "$ARCHIVE_PATH" ]; then
+            echo "ERROR: $ARCHIVE_NAME was not found in the repository root."
+            find . -maxdepth 3 -type f -name '*.zip' -print
+            exit 1
+          fi
+
+          mkdir -p build/source
+          unzip -q "$ARCHIVE_PATH" -d build/source
+
+          echo "Extracted archive. Searching for Xcode project..."
+          PROJECT_PATH="$(find build/source -type d -name 'THE_MAPPS.xcodeproj' -print -quit)"
+
+          if [ -z "$PROJECT_PATH" ]; then
+            echo "ERROR: THE_MAPPS.xcodeproj was not found inside $ARCHIVE_NAME."
+            find build/source -maxdepth 6 -print
+            exit 1
+          fi
+
+          echo "Found project: $PROJECT_PATH"
+          xcodebuild -list -project "$PROJECT_PATH"
+
           xcodebuild \
-            -project "$XCODE_PROJECT" \
+            -project "$PROJECT_PATH" \
             -scheme "$XCODE_SCHEME" \
             -configuration Release \
             -sdk iphoneos \
@@ -32,7 +57,11 @@ workflows:
           set -euo pipefail
 
           APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/${APP_NAME}.app"
-          test -d "$APP_PATH"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "ERROR: Built app not found at $APP_PATH"
+            find build/DerivedData/Build/Products -maxdepth 4 -print
+            exit 1
+          fi
 
           rm -rf build/Payload build/${APP_NAME}-unsigned.ipa
           mkdir -p build/Payload
